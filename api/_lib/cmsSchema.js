@@ -842,6 +842,8 @@ export const CMS_SCHEMA = {
           label: 'Demo videos',
           type: 'list',
           listItemLabel: 'Video',
+          minItems: 1,
+          maxItems: 20,
           itemFields: [
             { key: 'src', label: 'Video file or URL', type: 'video' },
             { key: 'poster', label: 'Poster image (optional)', type: 'text', optional: true },

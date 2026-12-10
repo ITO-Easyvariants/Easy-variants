@@ -174,8 +174,13 @@ export function validateContentBlock(page, key, block) {
     if (!Array.isArray(value)) {
       return { ok: false, error: `Block "${key}" list value must be an array.` };
     }
-    if (value.length > 50) {
-      return { ok: false, error: `Block "${key}" list exceeds maximum length (50).` };
+    const listDef = getFieldDef(page, key);
+    const maxItems = listDef?.maxItems ?? 50;
+    if (value.length > maxItems) {
+      return { ok: false, error: `Block "${key}" list exceeds maximum length (${maxItems}).` };
+    }
+    if (listDef?.minItems && value.length < listDef.minItems) {
+      return { ok: false, error: `Block "${key}" list needs at least ${listDef.minItems} item(s).` };
     }
     const listResult = validateListItems(page, key, value);
     if (!listResult.ok) return listResult;

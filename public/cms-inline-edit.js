@@ -1119,7 +1119,7 @@
   function editVideoList(el, key) {
     // Temporarily hidden — restore Apparel entry / clear this list to unhide
     const HIDDEN_DEMO_VIDEO_SRCS = ['/images/EasyVariantsExplainerVideo_Apparel.mp4'];
-    const DEMO_VIDEO_SLOT_COUNT = 2;
+    const DEMO_VIDEO_MAX = 20;
     const isHiddenDemoVideo = (item) => {
       const src = String(item?.src || item?.youtubeId || '').trim();
       return HIDDEN_DEMO_VIDEO_SRCS.some(
@@ -1140,11 +1140,8 @@
       poster: item.poster || '',
       title: item.title || '',
       label: item.label || '',
-    })).filter((item) => item.src && !isHiddenDemoVideo(item)).slice(0, DEMO_VIDEO_SLOT_COUNT);
+    })).filter((item) => item.src && !isHiddenDemoVideo(item)).slice(0, DEMO_VIDEO_MAX);
     if (!items.length) items.push(...defaultDemos);
-    while (items.length < DEMO_VIDEO_SLOT_COUNT) {
-      items.push({ ...items[items.length % items.length] });
-    }
 
     let listHtml = '';
     items.forEach((item, index) => {

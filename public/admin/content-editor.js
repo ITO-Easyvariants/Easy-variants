@@ -112,7 +112,7 @@
 
   // Temporarily hidden — clear this list (and restore schema default) to unhide Apparel
   const HIDDEN_DEMO_VIDEO_SRCS = ['/images/EasyVariantsExplainerVideo_Apparel.mp4'];
-  const DEMO_VIDEO_SLOT_COUNT = 2;
+  const DEMO_VIDEO_MAX = 20;
 
   function isHiddenDemoVideo(item) {
     const src = String(item?.src || item?.youtubeId || '').trim();
@@ -133,14 +133,8 @@
             label: item.label || '',
           }))
           .filter((item) => item.src && !isHiddenDemoVideo(item))
-          .slice(0, DEMO_VIDEO_SLOT_COUNT);
-        if (normalized.length >= DEMO_VIDEO_SLOT_COUNT) return normalized;
-        if (!normalized.length) return fallback ?? [];
-        const padded = [...normalized];
-        while (padded.length < DEMO_VIDEO_SLOT_COUNT) {
-          padded.push({ ...normalized[padded.length % normalized.length] });
-        }
-        return padded;
+          .slice(0, DEMO_VIDEO_MAX);
+        return normalized.length ? normalized : fallback ?? [];
       }
       return b.value;
     }
@@ -847,22 +841,104 @@
     return wrap;
   }
 
-  function renderListField(field, items) {
+  function createListActionButton(icon, text, onClick, extraClass = '') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cms-list-btn ${extraClass}`.trim();
+    btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>${text}</span>`;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function renderListField(field, initialItems) {
     const wrap = el('div', 'cms-field cms-field--list');
     wrap.dataset.cmsKey = field.key;
     wrap.dataset.cmsType = 'list';
 
     wrap.appendChild(el('label', '', field.label));
     appendFieldHint(wrap, field);
+
+    const editable = Number.isFinite(field.maxItems);
+    const maxItems = editable ? field.maxItems : Infinity;
+    const minItems = field.minItems || 0;
+    const itemLabel = field.listItemLabel || 'Item';
+    const hasVideoSubfield = (field.itemFields || []).some((sub) => sub.type === 'video');
+
+    let items = (initialItems || []).map((raw) => normalizeListItem(field, raw) || {});
+
+    const countLabel = editable ? el('p', 'cms-list-count') : null;
+    if (countLabel) wrap.appendChild(countLabel);
+
     const listHost = el('div', 'cms-list-items');
     wrap.appendChild(listHost);
 
-    const hasVideoSubfield = (field.itemFields || []).some((sub) => sub.type === 'video');
+    const emptyItem = () =>
+      Object.fromEntries((field.itemFields || []).map((sub) => [sub.key, '']));
 
-    items.forEach((rawItem, index) => {
-      const item = normalizeListItem(field, rawItem) || {};
+    // Pull unsaved edits out of the DOM so add/remove/reorder keeps them.
+    const readCurrentItems = () => {
+      const edits = new Map();
+      listHost.querySelectorAll('[data-list-index]').forEach((input) => {
+        const idx = Number(input.dataset.listIndex);
+        if (!edits.has(idx)) edits.set(idx, {});
+        edits.get(idx)[input.dataset.listSubKey] = input.value;
+      });
+      return items.map((item, idx) => ({ ...item, ...(edits.get(idx) || {}) }));
+    };
+
+    const mutate = (fn) => {
+      items = readCurrentItems();
+      fn();
+      renderCards();
+    };
+
+    const addBtn = editable
+      ? createListActionButton(
+          'add',
+          `Add ${itemLabel.toLowerCase()}`,
+          () => {
+            if (items.length >= maxItems) return;
+            mutate(() => items.push(emptyItem()));
+            listHost.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          },
+          'cms-list-btn--add'
+        )
+      : null;
+
+    function renderCard(item, index) {
       const card = el('div', 'cms-list-item');
-      card.appendChild(el('p', 'cms-list-item__title', `${field.listItemLabel || 'Item'} ${index + 1}`));
+      const head = el('div', 'cms-list-item__head');
+      head.appendChild(el('p', 'cms-list-item__title', `${itemLabel} ${index + 1}`));
+
+      if (editable) {
+        const actions = el('div', 'cms-list-item__actions');
+        const upBtn = createListActionButton('arrow_upward', 'Up', () =>
+          mutate(() => {
+            [items[index - 1], items[index]] = [items[index], items[index - 1]];
+          })
+        );
+        upBtn.disabled = index === 0;
+        const downBtn = createListActionButton('arrow_downward', 'Down', () =>
+          mutate(() => {
+            [items[index + 1], items[index]] = [items[index], items[index + 1]];
+          })
+        );
+        downBtn.disabled = index === items.length - 1;
+        const removeBtn = createListActionButton(
+          'delete',
+          'Remove',
+          () => {
+            if (items.length <= minItems) return;
+            if (!window.confirm(`Remove ${itemLabel.toLowerCase()} ${index + 1}?`)) return;
+            mutate(() => items.splice(index, 1));
+          },
+          'cms-list-btn--danger'
+        );
+        removeBtn.disabled = items.length <= minItems;
+        actions.append(upBtn, downBtn, removeBtn);
+        head.appendChild(actions);
+      }
+      card.appendChild(head);
 
       field.itemFields.forEach((sub) => {
         if (sub.type === 'video') {
@@ -887,8 +963,23 @@
         card.appendChild(subWrap);
       });
 
-      listHost.appendChild(card);
-    });
+      return card;
+    }
+
+    function renderCards() {
+      listHost.innerHTML = '';
+      items.forEach((item, index) => listHost.appendChild(renderCard(item, index)));
+      if (countLabel) {
+        countLabel.textContent = `${items.length} of ${maxItems} ${itemLabel.toLowerCase()}s`;
+      }
+      if (addBtn) {
+        addBtn.disabled = items.length >= maxItems;
+        addBtn.title = addBtn.disabled ? `Maximum of ${maxItems} reached` : '';
+      }
+    }
+
+    renderCards();
+    if (addBtn) wrap.appendChild(addBtn);
 
     return wrap;
   }
@@ -936,6 +1027,7 @@
             Array.from(map.entries())
               .sort((a, b) => a[0] - b[0])
               .map(([, v]) => v)
+              .filter((v) => Object.values(v).some(Boolean))
           );
         } else {
           const input = form.querySelector(`[data-cms-key="${field.key}"]`);

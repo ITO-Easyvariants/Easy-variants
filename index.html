@@ -3826,7 +3826,7 @@
                 { src: "/images/EasyVariantsExplainerVideo_Headwear_v02.mp4", title: "EasyVariants Demo  Headwear", label: "Headwear" },
                 { src: "/images/EasyVariants_Explainer.mp4", title: "EasyVariants Explainer Video", label: "Explainer" },
             ];
-            const DEMO_VIDEO_SLOT_COUNT = 2;
+            const DEMO_VIDEO_MAX = 20;
 
             function getDemoYouTubeId(value) {
                 const input = String(value || '').trim();
@@ -3882,16 +3882,9 @@
                         ? cms.value
                               .map(normalizeDemoVideo)
                               .filter((v) => v.src && !isHiddenDemoVideo(v))
-                              .slice(0, DEMO_VIDEO_SLOT_COUNT)
+                              .slice(0, DEMO_VIDEO_MAX)
                         : defaultDemoVideos.map(normalizeDemoVideo);
                 if (!list.length) list = defaultDemoVideos.map(normalizeDemoVideo);
-                if (list.length > DEMO_VIDEO_SLOT_COUNT) list = list.slice(0, DEMO_VIDEO_SLOT_COUNT);
-                if (list.length < DEMO_VIDEO_SLOT_COUNT) {
-                    const base = [...list];
-                    while (list.length < DEMO_VIDEO_SLOT_COUNT) {
-                        list.push({ ...base[list.length % base.length] });
-                    }
-                }
                 return list;
             }
 

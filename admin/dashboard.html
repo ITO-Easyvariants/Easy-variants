@@ -936,6 +936,68 @@
       color: #3525cd;
     }
 
+    .cms-list-item__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .cms-list-item__head .cms-list-item__title {
+      margin: 0;
+    }
+
+    .cms-list-item__actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cms-list-count {
+      margin: 0 0 8px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #6b7280;
+    }
+
+    .cms-list-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid rgba(199, 196, 216, 0.6);
+      background: #fff;
+      color: #464555;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .cms-list-btn .material-symbols-outlined {
+      font-size: 16px;
+    }
+
+    .cms-list-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .cms-list-btn--danger {
+      color: #b91c1c;
+      border-color: rgba(185, 28, 28, 0.35);
+    }
+
+    .cms-list-btn--add {
+      margin-top: 4px;
+      padding: 8px 16px;
+      border-color: #3525cd;
+      background: #3525cd;
+      color: #fff;
+    }
+
     .cms-field--nested {
       margin-bottom: 8px;
     }
