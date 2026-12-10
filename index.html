@@ -3763,12 +3763,34 @@
             navScrollPad();
             window.addEventListener("resize", () => {
                 navScrollPad();
-                applyHashScroll("auto");
                 requestAnimationFrame(syncNavSpy);
             });
+
+            /* Reload / back-forward: keep the user's scroll position instead of jumping to the URL hash */
+            const SCROLL_KEY = "ez-scroll-y:" + location.pathname;
+            const navType = performance.getEntriesByType?.("navigation")?.[0]?.type;
+            const isRestoreNav = navType === "reload" || navType === "back_forward";
+            window.addEventListener("pagehide", () => {
+                sessionStorage.setItem(SCROLL_KEY, String(window.scrollY));
+            });
+            let userScrolled = false;
+            ["wheel", "touchstart", "keydown", "mousedown"].forEach((evt) =>
+                window.addEventListener(evt, () => { userScrolled = true; }, { once: true, passive: true })
+            );
+            const restoreSavedScroll = () => {
+                if (userScrolled) return;
+                const saved = Number(sessionStorage.getItem(SCROLL_KEY));
+                if (Number.isFinite(saved) && saved > 0) window.scrollTo({ top: saved, behavior: "auto" });
+            };
             requestAnimationFrame(() => {
                 navScrollPad();
-                applyHashScroll("auto");
+                if (isRestoreNav) {
+                    restoreSavedScroll();
+                    window.addEventListener("load", restoreSavedScroll, { once: true });
+                    document.addEventListener("ez-cms-loaded", restoreSavedScroll, { once: true });
+                } else {
+                    applyHashScroll("auto");
+                }
                 requestAnimationFrame(syncNavSpy);
             });
             window.addEventListener("hashchange", () => {
