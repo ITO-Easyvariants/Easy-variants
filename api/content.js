@@ -24,9 +24,10 @@ export default async function handler(req, res) {
     await connectToDatabase();
     const doc = await Content.findOne({ page }).lean();
 
-    // This is small CMS JSON. Do not let browsers or Vercel's CDN serve stale
-    // media URLs after an admin publishes new content.
-    res.setHeader('Cache-Control', 'no-store');
+    // Browsers always revalidate; Vercel's CDN may serve this for a few seconds
+    // so visitors skip the MongoDB round trip. Publishes appear within a minute.
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader('CDN-Cache-Control', 'public, s-maxage=10, stale-while-revalidate=50');
 
     return res.status(200).json({
       ok: true,

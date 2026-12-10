@@ -58,17 +58,22 @@ export default async function handler(req, res) {
       const sortField = allowedSortFields.includes(sortBy) ? sortBy : 'createdAt';
       const sortDir = sortOrder === 'asc' ? 1 : -1;
 
-      const docs = await Lead.find(filter)
-        .sort({ [sortField]: sortDir })
-        .limit(Math.min(parseInt(limit, 10) || 100, 500))
-        .lean();
+      const [docs, statusCounts, filtered] = await Promise.all([
+        Lead.find(filter)
+          .sort({ [sortField]: sortDir })
+          .limit(Math.min(parseInt(limit, 10) || 100, 500))
+          .lean(),
+        Lead.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+        Lead.countDocuments(filter),
+      ]);
 
+      const byStatus = Object.fromEntries(statusCounts.map((s) => [s._id, s.count]));
       const stats = {
-        total: await Lead.countDocuments({}),
-        new: await Lead.countDocuments({ status: 'new' }),
-        contacted: await Lead.countDocuments({ status: 'contacted' }),
-        closed: await Lead.countDocuments({ status: 'closed' }),
-        filtered: await Lead.countDocuments(filter),
+        total: statusCounts.reduce((sum, s) => sum + s.count, 0),
+        new: byStatus.new || 0,
+        contacted: byStatus.contacted || 0,
+        closed: byStatus.closed || 0,
+        filtered,
       };
 
       return res.status(200).json({ ok: true, leads: docs, stats });

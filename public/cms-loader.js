@@ -272,6 +272,30 @@
     done();
   }
 
+  let videoObserver = null;
+
+  /** Muted loop playback that only starts downloading once the video nears the viewport. */
+  function playWhenVisible(video) {
+    video.muted = true;
+    video.loop = true;
+    video.autoplay = false;
+    video.setAttribute('preload', 'metadata');
+    if (!('IntersectionObserver' in window)) {
+      video.play?.().catch(() => {});
+      return;
+    }
+    if (!videoObserver) {
+      videoObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          videoObserver.unobserve(entry.target);
+          entry.target.play?.().catch(() => {});
+        });
+      }, { rootMargin: '200px 0px' });
+    }
+    videoObserver.observe(video);
+  }
+
   /**
    * Stop default/local media from painting before CMS (Cloudflare) URLs arrive.
    * Stashes current src as data-cms-fallback-src and clears the live src.
@@ -355,12 +379,8 @@
       }
       el.src = fallback;
       if (el.tagName === 'VIDEO') {
-        el.setAttribute('preload', 'auto');
-        el.muted = true;
-        el.autoplay = true;
-        el.loop = true;
+        playWhenVisible(el);
         if (typeof el.load === 'function') el.load();
-        el.play?.().catch(() => {});
       }
       revealMediaWhenReady(el);
     });
@@ -376,7 +396,10 @@
     });
   }
 
+  let fallbackTimer = null;
+
   function finishCmsHydration(detail) {
+    clearTimeout(fallbackTimer);
     restoreFallbackMedia();
     document.body.classList.add('ez-cms-ready');
     window.__EZ_CMS__ = detail || window.__EZ_CMS__ || null;
@@ -419,9 +442,6 @@
         const video = document.createElement('video');
         video.className = el.className;
         video.id = el.id;
-        video.autoplay = true;
-        video.loop = true;
-        video.muted = true;
         video.controls = true;
         video.setAttribute('playsinline', 'true');
         video.style.cssText = el.style.cssText;
@@ -434,6 +454,7 @@
         if (value.poster) video.poster = value.poster;
         markPending(video);
         el.parentNode.replaceChild(video, el);
+        playWhenVisible(video);
         if (typeof video.load === 'function') video.load();
         revealMediaWhenReady(video);
         clearPending(container);
@@ -441,12 +462,8 @@
         if (value.src) {
           el.src = value.src;
           el.removeAttribute('data-cms-fallback-src');
-          el.setAttribute('preload', 'auto');
-          el.muted = true;
-          el.autoplay = true;
-          el.loop = true;
+          playWhenVisible(el);
           if (typeof el.load === 'function') el.load();
-          el.play?.().catch(() => {});
           revealMediaWhenReady(el);
         }
         if (value.poster) el.poster = value.poster;
@@ -558,6 +575,8 @@
     const token = localStorage.getItem('ev_admin_token');
 
     deferCmsMedia();
+    // Never leave hero media blank while a slow (cold-start) API responds.
+    fallbackTimer = setTimeout(restoreFallbackMedia, 2500);
 
     if ((preview || edit) && !token) {
       if (preview) {
@@ -579,7 +598,11 @@
         if (scope && scope !== page) extraPages.add(scope);
       });
 
-      const data = await fetchPageContent(page);
+      const extraList = [...extraPages];
+      const [data, ...extraResults] = await Promise.all([
+        fetchPageContent(page),
+        ...extraList.map((extra) => fetchPageContent(extra).catch(() => null)),
+      ]);
       if (!data?.blocks) {
         finishCmsHydration(null);
         return null;
@@ -588,13 +611,13 @@
       const blocksByPage = { [page]: sanitizeBlockKeys(data.blocks) };
       applyBlocks(page, blocksByPage[page]);
 
-      for (const extra of extraPages) {
-        const extraData = await fetchPageContent(extra);
+      extraList.forEach((extra, i) => {
+        const extraData = extraResults[i];
         if (extraData?.blocks) {
           blocksByPage[extra] = sanitizeBlockKeys(extraData.blocks);
           applyBlocks(extra, blocksByPage[extra]);
         }
-      }
+      });
 
       if (preview && !edit) showPreviewBanner(Boolean(data.isDraftPreview));
 

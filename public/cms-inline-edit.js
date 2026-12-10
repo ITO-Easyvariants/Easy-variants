@@ -352,6 +352,59 @@
         color: #3525cd;
         margin: 0 0 6px;
       }
+      .ez-list-item-edit-card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .ez-list-item-edit-card-head .ez-list-item-edit-card-title {
+        margin: 0;
+      }
+      .ez-list-card-actions {
+        display: flex;
+        gap: 4px;
+      }
+      .ez-edit-popover .ez-list-card-actions button {
+        border: 1px solid rgba(199, 196, 216, 0.6);
+        background: #fff;
+        color: #464555;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font: inherit;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .ez-edit-popover .ez-list-card-actions button.is-danger {
+        color: #b91c1c;
+        border-color: rgba(185, 28, 28, 0.35);
+      }
+      .ez-edit-popover .ez-list-card-actions button:disabled,
+      .ez-edit-popover .ez-list-add-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .ez-edit-popover .ez-list-count {
+        margin: 0 0 6px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #6b7280;
+      }
+      .ez-edit-popover .ez-list-add-btn {
+        align-self: flex-start;
+        margin: 0 0 8px;
+        border: 1px dashed #3525cd;
+        background: #f3f2ff;
+        color: #3525cd;
+        border-radius: 999px;
+        padding: 6px 14px;
+        font: inherit;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
 
       body.ez-cms-edit-mode [data-cms-key="meet.video"]::after,
       body.ez-cms-edit-mode [data-cms-key="demos.videos"]::after {
@@ -1143,11 +1196,16 @@
     })).filter((item) => item.src && !isHiddenDemoVideo(item)).slice(0, DEMO_VIDEO_MAX);
     if (!items.length) items.push(...defaultDemos);
 
-    let listHtml = '';
-    items.forEach((item, index) => {
-      listHtml += `
+    const cardMarkup = (item, index) => `
         <div class="ez-list-item-edit-card" data-index="${index}">
-          <p class="ez-list-item-edit-card-title">Video ${index + 1}</p>
+          <div class="ez-list-item-edit-card-head">
+            <p class="ez-list-item-edit-card-title">Video ${index + 1}</p>
+            <div class="ez-list-card-actions">
+              <button type="button" data-card-action="up" title="Move up" aria-label="Move up">↑</button>
+              <button type="button" data-card-action="down" title="Move down" aria-label="Move down">↓</button>
+              <button type="button" data-card-action="remove" class="is-danger">Remove</button>
+            </div>
+          </div>
           <label>Title</label>
           <input data-field="title" type="text" value="${escapeAttr(item.title || '')}" />
           <label>Short label</label>
@@ -1162,15 +1220,17 @@
           <input data-field="poster" type="text" value="${escapeAttr(item.poster || '')}" placeholder="https://…/poster.jpg" />
         </div>
       `;
-    });
+    const listHtml = items.map((item, index) => cardMarkup(item, index)).join('');
 
     openPopover({
       anchorEl: el,
       html: `
         <h4>${humanLabel(key)}</h4>
-        <div class="ez-edit-popover-scroll-body" style="max-height: 45vh;">
+        <p class="ez-list-count" data-role="video-count"></p>
+        <div class="ez-edit-popover-scroll-body" style="max-height: 45vh;" data-role="video-list">
           ${listHtml}
         </div>
+        <button type="button" class="ez-list-add-btn" data-role="video-add">+ Add video</button>
         <div class="ez-edit-popover-actions">
           <button class="primary" data-action="confirm" type="button">Apply</button>
           <button class="ghost" data-action="cancel" type="button">Cancel</button>
@@ -1182,6 +1242,13 @@
 
         try {
           for (const card of itemCards) {
+            const cardNo = Number(card.dataset.index) + 1;
+            const isBlank = ['title', 'label', 'src', 'poster'].every(
+              (f) => !card.querySelector(`[data-field="${f}"]`).value.trim()
+            ) && !card.querySelector('[data-field="file"]')?.files?.length
+              && !card.querySelector('[data-field="poster-file"]')?.files?.length;
+            if (isBlank) continue;
+
             const title = card.querySelector('[data-field="title"]').value.trim();
             const label = card.querySelector('[data-field="label"]').value.trim();
             const srcInput = card.querySelector('[data-field="src"]');
@@ -1204,6 +1271,15 @@
             let src = srcInput.value.trim();
             let poster = posterInput.value.trim();
 
+            if (!file && !src) {
+              toast(`Video ${cardNo} needs a video file or URL.`, 'error');
+              return;
+            }
+            if (!title || !label) {
+              toast(`Video ${cardNo} needs a title and a short label.`, 'error');
+              return;
+            }
+
             if (file) {
               toast(`Uploading video ${Number(card.dataset.index) + 1}…`, 'success');
               const up = await uploadFile(file, 'video');
@@ -1224,6 +1300,11 @@
           }
         } catch (err) {
           toast(err.message || 'Upload failed.', 'error');
+          return;
+        }
+
+        if (!nextValue.length) {
+          toast('Keep at least one demo video.', 'error');
           return;
         }
 
@@ -1255,10 +1336,62 @@
         closePopover();
       },
       onReady: (pop) => {
-        pop.querySelectorAll('.ez-list-item-edit-card').forEach((card) => {
+        const list = pop.querySelector('[data-role="video-list"]');
+        const addBtn = pop.querySelector('[data-role="video-add"]');
+        const countEl = pop.querySelector('[data-role="video-count"]');
+
+        const bindCard = (card) => {
           bindFilePickerName(card, 'file');
           bindFilePickerName(card, 'poster-file');
+        };
+
+        const refresh = () => {
+          const cards = [...list.querySelectorAll('.ez-list-item-edit-card')];
+          cards.forEach((card, i) => {
+            card.dataset.index = String(i);
+            card.querySelector('.ez-list-item-edit-card-title').textContent = `Video ${i + 1}`;
+            card.querySelector('[data-card-action="up"]').disabled = i === 0;
+            card.querySelector('[data-card-action="down"]').disabled = i === cards.length - 1;
+            card.querySelector('[data-card-action="remove"]').disabled = cards.length <= 1;
+          });
+          countEl.textContent = `${cards.length} of ${DEMO_VIDEO_MAX} videos`;
+          addBtn.disabled = cards.length >= DEMO_VIDEO_MAX;
+        };
+
+        list.querySelectorAll('.ez-list-item-edit-card').forEach(bindCard);
+
+        // Cards are moved as DOM nodes (not re-rendered) so chosen files survive.
+        list.addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-card-action]');
+          if (!btn) return;
+          const card = btn.closest('.ez-list-item-edit-card');
+          const action = btn.dataset.cardAction;
+          if (action === 'up' && card.previousElementSibling) {
+            list.insertBefore(card, card.previousElementSibling);
+          } else if (action === 'down' && card.nextElementSibling) {
+            list.insertBefore(card.nextElementSibling, card);
+          } else if (action === 'remove') {
+            if (list.children.length <= 1) return;
+            if (!window.confirm(`Remove video ${Number(card.dataset.index) + 1}?`)) return;
+            card.remove();
+          }
+          refresh();
         });
+
+        addBtn.addEventListener('click', () => {
+          const count = list.querySelectorAll('.ez-list-item-edit-card').length;
+          if (count >= DEMO_VIDEO_MAX) return;
+          const tmp = document.createElement('div');
+          tmp.innerHTML = cardMarkup({}, count);
+          const card = tmp.firstElementChild;
+          list.appendChild(card);
+          bindCard(card);
+          refresh();
+          card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          card.querySelector('[data-field="title"]')?.focus();
+        });
+
+        refresh();
       },
     });
   }
